@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">Dongyab</string>
+    <string name="title_activity_main">Dongyab</string>
+    <string name="package_name">com.dongyab.app</string>
+    <string name="custom_url_scheme">com.dongyab.app</string>
+</resources>
