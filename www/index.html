@@ -965,6 +965,9 @@
                     <button class="btn btn-secondary" style="width:100%; margin-top:8px;" onclick="openTripsModal()">
                         مدیریت و تغییر سفر فعال
                     </button>
+                    <button class="btn btn-primary" style="width:100%; margin-top:8px; background:linear-gradient(135deg,#0891b2,#0369a1); box-shadow:none;" onclick="openAllTransactionsModal()">
+                        دفترچه کل تراکنش‌ها (ویرایش / حذف)
+                    </button>
                 </div>
 
                 <div class="card">
@@ -1037,43 +1040,41 @@
                             <button type="button" id="seg-exact" class="seg-btn" onclick="setSplitMode('exact')">مبلغ ثابت</button>
                         </div>
 
-                        <!-- پنل مساوی -->
                         <div id="split-panel-equal">
-                            <div class="form-label">
-                                <span>شرکای این هزینه</span>
+                            <div style="display:flex; justify-content:flex-end; margin-bottom:6px;">
                                 <button type="button" class="btn-link" onclick="toggleSelectAllParticipants()">انتخاب / لغو همه</button>
                             </div>
                             <div id="expense-participants" class="chips-wrap"></div>
                         </div>
 
-                        <!-- پنل درصدی -->
                         <div id="split-panel-percent" style="display:none;">
-                            <div class="form-label">
-                                <span>سهم درصدی هر نفر</span>
-                                <button type="button" class="btn-link" onclick="distributePercentEqually()">توزیع مساوی</button>
+                            <div style="display:flex; justify-content:flex-end; margin-bottom:6px;">
+                                <button type="button" class="btn-link" onclick="distributePercentEqually()">تقسیم مساوی درصدها</button>
                             </div>
                             <div id="percent-rows" class="split-rows"></div>
-                            <div id="percent-summary" class="split-summary"></div>
+                            <div id="percent-summary" class="split-summary invalid">
+                                <span>جمع درصدها: ۰٪</span><span>مانده: ۱۰۰٪</span>
+                            </div>
                         </div>
 
-                        <!-- پنل نسبتی -->
                         <div id="split-panel-shares" style="display:none;">
-                            <div class="form-label">
-                                <span>تعداد سهم هر نفر</span>
+                            <div style="display:flex; justify-content:flex-end; margin-bottom:6px;">
                                 <button type="button" class="btn-link" onclick="distributeSharesEqually()">همه ۱ سهم</button>
                             </div>
                             <div id="shares-rows" class="split-rows"></div>
-                            <div id="shares-summary" class="split-summary"></div>
+                            <div id="shares-summary" class="split-summary invalid">
+                                <span>جمع کل سهم‌ها: ۰ سهم</span><span>حداقل یک سهم وارد کنید</span>
+                            </div>
                         </div>
 
-                        <!-- پنل مبلغ ثابت -->
                         <div id="split-panel-exact" style="display:none;">
-                            <div class="form-label">
-                                <span>مبلغ دقیق هر نفر (تومان)</span>
-                                <button type="button" class="btn-link" onclick="distributeExactEqually()">توزیع مساوی</button>
+                            <div style="display:flex; justify-content:flex-end; margin-bottom:6px;">
+                                <button type="button" class="btn-link" onclick="distributeExactEqually()">تقسیم مساوی مبلغ</button>
                             </div>
                             <div id="exact-rows" class="split-rows"></div>
-                            <div id="exact-summary" class="split-summary"></div>
+                            <div id="exact-summary" class="split-summary invalid">
+                                <span>جمع: ۰ ت</span><span>مانده: ۰ ت</span>
+                            </div>
                         </div>
                     </div>
 
@@ -1328,6 +1329,21 @@
                 </div>
             </div>
         </div>
+
+        <!-- مودال ۱۱: دفترچه کل تراکنش‌ها (همه هزینه‌ها و پرداخت‌های مستقیم) -->
+        <div id="all-tx-modal" class="modal-backdrop" style="padding:10px;">
+            <div class="modal-box" style="max-width:460px; max-height:88vh;">
+                <div class="modal-header">
+                    <div class="modal-title">دفترچه کل تراکنش‌ها</div>
+                    <button class="icon-btn" onclick="closeModal('all-tx-modal')">✕</button>
+                </div>
+                <p style="font-size:11.5px; color:var(--text-muted); margin-bottom:10px;">
+                    همه هزینه‌ها و پرداخت‌های مستقیم این سفر؛ با حذف هر مورد، از محاسبات نیز پاک می‌شود.
+                </p>
+                <div id="all-tx-list" class="modal-body-scroll list-stack"></div>
+                <button class="btn btn-secondary" style="width:100%; margin-top:10px;" onclick="closeModal('all-tx-modal')">بستن</button>
+            </div>
+        </div>
     </div>
 
     <script>
@@ -1577,15 +1593,88 @@
             }
         }
 
-        function switchTab(tabName) {
-            document.querySelectorAll('.tab-panel').forEach(p => p.classList.remove('active'));
-            document.querySelectorAll('.nav-btn').forEach(b => b.classList.remove('active'));
-            const panel = document.getElementById('tab-' + tabName);
-            const nav = document.getElementById('nav-' + tabName);
-            if (panel) panel.classList.add('active');
-            if (nav) nav.classList.add('active');
-            const mainEl = document.querySelector('.app-main');
-            if (mainEl) mainEl.scrollTop = 0;
+        function openAllTransactionsModal() {
+            renderAllTransactionsModal();
+            document.getElementById('all-tx-modal').classList.add('open');
+        }
+
+        function renderAllTransactionsModal() {
+            const container = document.getElementById('all-tx-list');
+            const trip = getActiveTrip();
+            if (!container) return;
+            if (!trip) {
+                container.innerHTML = `<div class="empty-state">سفری فعال نیست.</div>`;
+                return;
+            }
+
+            const items = [];
+            (trip.expenses || []).forEach(e => {
+                const payerName = trip.members.find(m => m.id === e.payerId)?.name || 'نامشخص';
+                items.push({
+                    kind: 'expense',
+                    id: e.id,
+                    title: e.title,
+                    amount: e.amount,
+                    sub: `هزینه • پرداخت: ${payerName}${e.date ? ' • ' + e.date : ''}`
+                });
+            });
+            (trip.payments || []).forEach(p => {
+                const fromName = trip.members.find(m => m.id === p.fromId)?.name || 'نامشخص';
+                const toName = trip.members.find(m => m.id === p.toId)?.name || 'نامشخص';
+                items.push({
+                    kind: 'payment',
+                    id: p.id,
+                    title: `${fromName} ← ${toName}`,
+                    amount: p.amount,
+                    sub: `پرداخت مستقیم${p.date ? ' • ' + p.date : ''}${p.note ? ' • ' + p.note : ''}`
+                });
+            });
+
+            if (items.length === 0) {
+                container.innerHTML = `<div class="empty-state">هنوز هیچ هزینه یا پرداختی ثبت نشده است.</div>`;
+                return;
+            }
+
+            container.innerHTML = items.map(item => `
+                <div class="item-card">
+                    <div class="item-info">
+                        <div style="display:flex; justify-content:space-between; align-items:center; gap:6px;">
+                            <div class="item-title" style="font-size:13px;">${item.title}</div>
+                            <div class="item-amount" style="color:${item.kind === 'payment' ? 'var(--success)' : 'var(--text-main)'};">
+                                ${formatFa(item.amount)} <span style="font-size:10px; font-weight:normal; color:var(--text-muted);">ت</span>
+                            </div>
+                        </div>
+                        <div class="item-sub" style="margin-top:3px;">
+                            <span class="mode-badge ${item.kind === 'payment' ? 'mode-percent' : 'mode-equal'}">${item.kind === 'payment' ? 'پرداخت' : 'هزینه'}</span>
+                            ${item.sub}
+                        </div>
+                    </div>
+                    <div class="item-actions">
+                        ${item.kind === 'expense' ? `
+                        <button class="icon-btn" onclick="editFromAllTx('${item.id}')" title="ویرایش هزینه">
+                            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/></svg>
+                        </button>` : ''}
+                        <button class="icon-btn danger" onclick="deleteFromAllTx('${item.kind}', '${item.id}')" title="حذف کامل">
+                            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/></svg>
+                        </button>
+                    </div>
+                </div>
+            `).join('');
+        }
+
+        function editFromAllTx(id) {
+            closeModal('all-tx-modal');
+            switchTab('expenses');
+            startEditExpense(id);
+        }
+
+        function deleteFromAllTx(kind, id) {
+            if (kind === 'expense') {
+                deleteExpense(id);
+            } else {
+                deleteDirectPayment(id);
+            }
+            renderAllTransactionsModal();
         }
 
         function openNewTripModal() {
@@ -2258,32 +2347,35 @@
 
         function renderAll() {
             const trip = getActiveTrip();
+            const setHtml = (id, html) => { const el = document.getElementById(id); if (el) el.innerHTML = html; };
+            const setText = (id, text) => { const el = document.getElementById(id); if (el) el.textContent = text; };
+
             if (!trip) {
-                document.getElementById('header-trip-name').textContent = 'سفری ثبت نشده';
-                document.getElementById('dash-total').textContent = '۰ تومان';
-                document.getElementById('dash-count').textContent = '۰ هزینه';
-                document.getElementById('dash-members').textContent = '۰ نفر';
-                document.getElementById('dash-avg').textContent = '۰ تومان';
+                setText('header-trip-name', 'سفری ثبت نشده');
+                setText('dash-total', '۰ تومان');
+                setText('dash-count', '۰ هزینه');
+                setText('dash-members', '۰ نفر');
+                setText('dash-avg', '۰ تومان');
                 const emptyMsg = `<div class="empty-state">هیچ سفری وجود ندارد. از دکمه «سفر جدید» در بالای صفحه استفاده کنید.</div>`;
-                document.getElementById('dash-balances').innerHTML = emptyMsg;
-                document.getElementById('members-list').innerHTML = emptyMsg;
-                document.getElementById('members-badge').textContent = '۰ نفر';
-                document.getElementById('expenses-list').innerHTML = emptyMsg;
-                document.getElementById('expenses-badge').textContent = '۰ مورد';
-                document.getElementById('direct-payments-list').innerHTML = emptyMsg;
-                document.getElementById('settlement-plan').innerHTML = emptyMsg;
-                document.getElementById('settlement-balances').innerHTML = emptyMsg;
-                document.getElementById('expense-payer').innerHTML = `<option value="">—</option>`;
-                document.getElementById('expense-participants').innerHTML = '';
-                document.getElementById('percent-rows').innerHTML = '';
-                document.getElementById('shares-rows').innerHTML = '';
-                document.getElementById('exact-rows').innerHTML = '';
-                document.getElementById('pay-from').innerHTML = `<option value="">—</option>`;
-                document.getElementById('pay-to').innerHTML = `<option value="">—</option>`;
+                setHtml('dash-balances', emptyMsg);
+                setHtml('members-list', emptyMsg);
+                setText('members-badge', '۰ نفر');
+                setHtml('expenses-list', emptyMsg);
+                setText('expenses-badge', '۰ مورد');
+                setHtml('direct-payments-list', emptyMsg);
+                setHtml('settlement-plan', emptyMsg);
+                setHtml('settlement-balances', emptyMsg);
+                setHtml('expense-payer', `<option value="">—</option>`);
+                setHtml('expense-participants', '');
+                setHtml('percent-rows', '');
+                setHtml('shares-rows', '');
+                setHtml('exact-rows', '');
+                setHtml('pay-from', `<option value="">—</option>`);
+                setHtml('pay-to', `<option value="">—</option>`);
                 return;
             }
             if (!trip.payments) trip.payments = [];
-            document.getElementById('header-trip-name').textContent = trip.name;
+            setText('header-trip-name', trip.name);
             renderMembers(trip);
             renderExpenseFormOptions(trip);
             renderPaymentFormOptions(trip);
