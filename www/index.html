@@ -4,6 +4,8 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
     <title>دنگ‌یاب سفر (آفلاین)</title>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
     <style>
         :root {
             --primary: #4f46e5;
@@ -876,43 +878,6 @@
             gap: 8px;
             margin-top: 14px;
         }
-
-        /* بهینه‌سازی چاپ / خروجی PDF داخل برنامه */
-        @media print {
-            body {
-                background: #ffffff !important;
-                display: block !important;
-            }
-            .app-shell {
-                max-width: 100% !important;
-                box-shadow: none !important;
-                min-height: auto !important;
-            }
-            .app-header, .app-main, .bottom-nav, .toast,
-            .modal-backdrop:not(#report-modal),
-            #report-modal .modal-header,
-            #report-modal .btn,
-            #report-modal p {
-                display: none !important;
-            }
-            #report-modal {
-                position: static !important;
-                display: block !important;
-                background: #ffffff !important;
-                padding: 0 !important;
-            }
-            #report-modal .modal-box {
-                max-width: 100% !important;
-                max-height: none !important;
-                height: auto !important;
-                box-shadow: none !important;
-                padding: 0 !important;
-            }
-            #report-preview-body {
-                border: none !important;
-                overflow: visible !important;
-            }
-        }
     </style>
 </head>
 <body>
@@ -1294,7 +1259,7 @@
             </div>
         </div>
 
-        <!-- مودال ۷: نمایش و ذخیره گزارش داخل برنامه (سازگار با اندروید APK) -->
+        <!-- مودال ۷: نمایش و ذخیره/اشتراک‌گذاری PDF واقعی داخل گوشی -->
         <div id="report-modal" class="modal-backdrop" style="padding:10px;">
             <div class="modal-box" style="max-width:460px; max-height:92vh; height:92vh; padding:12px;">
                 <div class="modal-header" style="margin-bottom:8px;">
@@ -1303,16 +1268,13 @@
                 </div>
                 <div id="report-preview-body" style="flex:1; overflow-y:auto; border:1px solid var(--border-color); border-radius:12px; background:#ffffff; padding:8px;"></div>
                 <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-top:10px;">
-                    <button class="btn btn-primary" style="padding:9px; font-size:12px;" onclick="copyReportText()">کپی گزارش متنی</button>
-                    <button class="btn btn-secondary" style="padding:9px; font-size:12px;" onclick="triggerInlinePrint()">چاپ / ذخیره PDF</button>
+                    <button id="btn-save-pdf" class="btn btn-primary" style="padding:9px; font-size:12px;" onclick="saveAndShareRealPDF()">ذخیره و اشتراک‌گذاری PDF</button>
+                    <button class="btn btn-secondary" style="padding:9px; font-size:12px;" onclick="copyReportText()">کپی گزارش متنی</button>
                 </div>
-                <p style="font-size:10.5px; color:var(--text-muted); text-align:center; margin-top:6px;">
-                    نکته در APK اندروید: اگر دکمه چاپ در گوشی باز نشد، می‌توانید متن گزارش را کپی کرده یا از همین صفحه اسکرین‌شات بگیرید.
-                </p>
             </div>
         </div>
 
-        <!-- مودال ۸: پشتیبان‌گیری و بازیابی متنی JSON (سازگار با اندروید APK) -->
+        <!-- مودال ۸: پشتیبان‌گیری و بازیابی متنی JSON -->
         <div id="backup-modal" class="modal-backdrop" style="padding:12px;">
             <div class="modal-box" style="max-width:440px;">
                 <div class="modal-header">
@@ -1320,7 +1282,7 @@
                     <button class="icon-btn" onclick="closeModal('backup-modal')">✕</button>
                 </div>
                 <p style="font-size:12px; color:var(--text-muted); margin-bottom:8px; line-height:1.6;">
-                    در نسخه APK اندروید ممکن است دانلود مستقیم فایل کار نکند. متن زیر کل اطلاعات سفرهای شماست؛ آن را <strong>کپی</strong> کنید و در یادداشت‌ها یا پیام‌های ذخیره‌شده تلگرام نگه دارید:
+                    متن زیر کل اطلاعات سفرهای شماست؛ آن را <strong>کپی</strong> کنید و در یادداشت‌ها یا پیام‌های ذخیره‌شده تلگرام نگه دارید:
                 </p>
                 <textarea id="backup-json-text" class="form-input" readonly style="height:170px; font-family:monospace; font-size:11px; direction:ltr; text-align:left; resize:none;"></textarea>
                 <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-top:10px;">
@@ -1353,7 +1315,6 @@
         const STORAGE_KEY = 'dongyab_multi_trip_v4';
         const AVATAR_COLORS = ['#4f46e5', '#0891b2', '#059669', '#d97706', '#e11d48', '#7c3aed', '#0d9488'];
 
-        // داده نمونه اولیه برای اولین اجرا
         function createDefaultStore() {
             return {
                 activeTripId: null,
@@ -1402,7 +1363,6 @@
             localStorage.setItem(STORAGE_KEY, JSON.stringify(store));
         }
 
-        // نوتیفیکیشن (Toast)
         let toastTimer = null;
         function showToast(msg, type = 'default') {
             const el = document.getElementById('toast');
@@ -1439,7 +1399,6 @@
             return isNaN(val) ? 0 : val;
         }
 
-        // مدیریت مودال‌ها
         function closeModal(id) {
             document.getElementById(id).classList.remove('open');
         }
@@ -1568,7 +1527,6 @@
             showToast('سفر با موفقیت حذف شد');
         }
 
-        // تب‌ها
         function switchTab(tabName) {
             ['dashboard', 'members', 'expenses', 'settlement'].forEach(t => {
                 document.getElementById('tab-' + t).classList.toggle('active', t === tabName);
@@ -1579,7 +1537,6 @@
             }
         }
 
-        // هم‌سفرها
         function addMember() {
             const trip = getActiveTrip();
             if (!trip) {
@@ -1617,7 +1574,6 @@
 
             memberIdToDelete = id;
 
-            // محاسبه تراز فعلی عضو برای نمایش در مودال
             let paid = 0, share = 0, settledPaid = 0, settledReceived = 0;
             trip.expenses.forEach(e => {
                 if (e.payerId === id) paid += e.amount;
@@ -1682,7 +1638,6 @@
             const member = trip.members.find(m => m.id === id);
 
             if (member) {
-                // علامت‌گذاری به‌عنوان خارج‌شده از سفر (حفظ کامل بدهی‌ها و طلب‌ها برای تسویه بعدی)
                 member.archived = true;
             }
 
@@ -1694,7 +1649,6 @@
             showToast(`«${member ? member.name : 'هم‌سفر'}» از لیست فعال خارج شد و حساب مالی‌اش برای تسویه بعدی حفظ گردید`);
         }
 
-        // انتخاب حالت تقسیم هزینه
         function setSplitMode(mode) {
             currentSplitMode = mode;
             ['equal', 'percent', 'shares', 'exact'].forEach(m => {
@@ -1758,7 +1712,6 @@
         function updateSplitSummaries() {
             const total = parseAmountInput(document.getElementById('expense-amount').value);
 
-            // جمع درصدها
             const pctInputs = document.querySelectorAll('#percent-rows input[data-member-id]');
             let pctSum = 0;
             pctInputs.forEach(inp => pctSum += parseFloatInput(inp.value));
@@ -1773,7 +1726,6 @@
                 pctSummary.innerHTML = `<span>جمع درصدها: ${pctSum.toLocaleString('fa-IR')}٪</span><span>${pctDiff > 0 ? 'مانده: ' + pctDiff.toLocaleString('fa-IR') + '٪' : 'اضافه: ' + Math.abs(pctDiff).toLocaleString('fa-IR') + '٪'}</span>`;
             }
 
-            // جمع نسبتی (سهمی)
             const shareInputs = document.querySelectorAll('#shares-rows input[data-member-id]');
             let totalShares = 0;
             shareInputs.forEach(inp => totalShares += parseFloatInput(inp.value));
@@ -1801,7 +1753,6 @@
                 sharesSummary.innerHTML = `<span>جمع کل سهم‌ها: ۰ سهم</span><span>حداقل یک سهم وارد کنید</span>`;
             }
 
-            // جمع مبالغ ثابت
             const exactInputs = document.querySelectorAll('#exact-rows input[data-member-id]');
             let exactSum = 0;
             exactInputs.forEach(inp => exactSum += parseAmountInput(inp.value));
@@ -1816,7 +1767,6 @@
             }
         }
 
-        // ثبت / ویرایش هزینه
         function submitExpense() {
             const trip = getActiveTrip();
             if (!trip) {
@@ -1996,7 +1946,6 @@
             showToast('هزینه حذف شد');
         }
 
-        // ثبت و حذف پرداخت مستقیم / تسویه جزئی
         function addDirectPayment() {
             const trip = getActiveTrip();
             if (!trip) {
@@ -2050,11 +1999,8 @@
             showToast('پرداخت حذف شد');
         }
 
-        // پشتیبان‌گیری و بازیابی کل سفرها
         function exportAllBackup() {
             const dataStr = JSON.stringify(store, null, 2);
-
-            // ۱. تلاش برای دانلود فایل در مرورگرهای استاندارد
             try {
                 const dataUri = 'data:application/json;charset=utf-8,' + encodeURIComponent(dataStr);
                 const a = document.createElement('a');
@@ -2063,11 +2009,8 @@
                 document.body.appendChild(a);
                 a.click();
                 document.body.removeChild(a);
-            } catch (e) {
-                // در صورت مسدود بودن دانلود در WebView اندروید، نادیده گرفته می‌شود
-            }
+            } catch (e) {}
 
-            // ۲. نمایش مودال متن پشتیبان برای کپی مطمئن در گوشی اندروید
             const textarea = document.getElementById('backup-json-text');
             if (textarea) {
                 textarea.value = dataStr;
@@ -2139,7 +2082,6 @@
             event.target.value = '';
         }
 
-        // رندر کامل
         function renderAll() {
             const trip = getActiveTrip();
             if (!trip) {
@@ -2453,7 +2395,6 @@
                 }
             });
 
-            // اعمال پرداخت‌های مستقیم / تسویه جزئی در تراز مالی
             (trip.payments || []).forEach(p => {
                 if (stats[p.fromId]) stats[p.fromId].settledPaid += p.amount;
                 if (stats[p.toId]) stats[p.toId].settledReceived += p.amount;
@@ -2498,7 +2439,6 @@
             dashBalances.innerHTML = balancesHtml;
             setBalances.innerHTML = balancesHtml;
 
-            // الگوریتم Greedy تسویه‌حساب هوشمند
             const debtors = list.filter(s => s.balance < -1).map(s => ({ id: s.id, name: s.name, amount: Math.abs(s.balance) })).sort((a, b) => b.amount - a.amount);
             const creditors = list.filter(s => s.balance > 1).map(s => ({ id: s.id, name: s.name, amount: s.balance })).sort((a, b) => b.amount - a.amount);
 
@@ -2574,13 +2514,11 @@
             showToast(`تسویه ${fromMember.name} به ${toMember.name} ثبت شد`, 'success');
         }
 
-        // ساخت HTML گزارش برای خروجی Word و PDF
         function buildTripReportHtml(trip) {
             const total = trip.expenses.reduce((sum, e) => sum + e.amount, 0);
             const activeCount = trip.members.filter(m => !m.archived).length;
             const today = new Date().toLocaleDateString('fa-IR');
 
-            // محاسبه تراز مالی اعضا
             const stats = {};
             trip.members.forEach(m => {
                 stats[m.id] = {
@@ -2633,7 +2571,6 @@
                 return s;
             });
 
-            // الگوریتم تسویه‌حساب هوشمند
             const debtors = balanceList.filter(s => s.balance < -1).map(s => ({ name: s.name, amount: Math.abs(s.balance) })).sort((a, b) => b.amount - a.amount);
             const creditors = balanceList.filter(s => s.balance > 1).map(s => ({ name: s.name, amount: s.balance })).sort((a, b) => b.amount - a.amount);
             const txs = [];
@@ -2689,15 +2626,15 @@
 <meta charset="UTF-8">
 <title>گزارش سفر ${trip.name}</title>
 <style>
-    body { font-family: Tahoma, 'Segoe UI', sans-serif; direction: rtl; color: #0f172a; padding: 20px; line-height: 1.7; }
-    h1 { color: #4338ca; font-size: 20px; margin-bottom: 4px; }
-    h2 { color: #1e293b; font-size: 15px; border-bottom: 2px solid #e2e8f0; padding-bottom: 4px; margin-top: 20px; }
-    .meta { color: #64748b; font-size: 12px; margin-bottom: 16px; }
-    .summary { background: #f1f5f9; padding: 12px; border-radius: 8px; font-size: 13px; margin-bottom: 16px; }
-    table { width: 100%; border-collapse: collapse; margin-top: 8px; font-size: 12.5px; }
-    th, td { border: 1px solid #cbd5e1; padding: 7px 10px; text-align: right; }
+    body { font-family: Tahoma, 'Segoe UI', sans-serif; direction: rtl; color: #0f172a; padding: 16px; line-height: 1.7; background:#fff; }
+    h1 { color: #4338ca; font-size: 18px; margin-bottom: 4px; }
+    h2 { color: #1e293b; font-size: 14px; border-bottom: 2px solid #e2e8f0; padding-bottom: 4px; margin-top: 16px; }
+    .meta { color: #64748b; font-size: 11px; margin-bottom: 12px; }
+    .summary { background: #f1f5f9; padding: 10px; border-radius: 8px; font-size: 12px; margin-bottom: 14px; }
+    table { width: 100%; border-collapse: collapse; margin-top: 6px; font-size: 11.5px; }
+    th, td { border: 1px solid #cbd5e1; padding: 6px 8px; text-align: right; }
     th { background: #e2e8f0; font-weight: bold; }
-    ul { padding-right: 20px; font-size: 13px; }
+    ul { padding-right: 18px; font-size: 12px; }
 </style>
 </head>
 <body>
@@ -2749,24 +2686,6 @@
                 showToast('ابتدا یک سفر بسازید یا انتخاب کنید', 'error');
                 return;
             }
-            const html = buildTripReportHtml(trip);
-            const filename = `gozaresh-${trip.name.replace(/\s+/g, '-')}.doc`;
-
-            try {
-                // استفاده از Data URI که سازگاری بیشتری با WebView اندروید دارد
-                const dataUri = 'data:application/msword;charset=utf-8,' + encodeURIComponent('\ufeff' + html);
-                const a = document.createElement('a');
-                a.href = dataUri;
-                a.download = filename;
-                document.body.appendChild(a);
-                a.click();
-                document.body.removeChild(a);
-                showToast('درخواست دانلود فایل Word ارسال شد (اگر در APK ذخیره نشد، از کپی گزارش استفاده کنید)', 'success');
-            } catch (e) {
-                showToast('دانلود مستقیم در این گوشی مسدود است؛ گزارش باز شد', 'error');
-            }
-
-            // نمایش پیش‌نمایش گزارش داخل مودال تا همیشه در دسترس باشد
             openReportModal(trip);
         }
 
@@ -2784,15 +2703,90 @@
             const parser = new DOMParser();
             const doc = parser.parseFromString(html, 'text/html');
             const previewEl = document.getElementById('report-preview-body');
-            previewEl.innerHTML = `<style>${doc.querySelector('style').innerHTML}</style>` + doc.body.innerHTML;
+            previewEl.innerHTML = `<div id="pdf-capture-area" style="background:#ffffff; padding:10px; direction:rtl;"><style>${doc.querySelector('style').innerHTML}</style>${doc.body.innerHTML}</div>`;
             document.getElementById('report-modal').classList.add('open');
         }
 
-        function triggerInlinePrint() {
+        // ساخت PDF واقعی و ذخیره/اشتراک‌گذاری بومی در اندروید (Capacitor)
+        async function saveAndShareRealPDF() {
+            const trip = getActiveTrip();
+            const captureEl = document.getElementById('pdf-capture-area');
+            const btn = document.getElementById('btn-save-pdf');
+            if (!trip || !captureEl) return;
+
+            if (typeof html2canvas === 'undefined' || typeof window.jspdf === 'undefined') {
+                showToast('برای ساخت PDF برای اولین بار به اینترنت نیاز است', 'error');
+                return;
+            }
+
+            btn.disabled = true;
+            btn.textContent = 'در حال ساخت PDF...';
+
             try {
-                window.print();
-            } catch (e) {
-                showToast('چاپ در این نسخه از اندروید پشتیبانی نمی‌شود؛ از کپی متن استفاده کنید', 'error');
+                const canvas = await html2canvas(captureEl, {
+                    scale: 2,
+                    useCORS: true,
+                    backgroundColor: '#ffffff'
+                });
+
+                const imgData = canvas.toDataURL('image/jpeg', 0.95);
+                const { jsPDF } = window.jspdf;
+                const pdf = new jsPDF('p', 'mm', 'a4');
+                const pageWidth = pdf.internal.pageSize.getWidth();
+                const pageHeight = pdf.internal.pageSize.getHeight();
+                const imgProps = pdf.getImageProperties(imgData);
+                const imgHeight = (imgProps.height * pageWidth) / imgProps.width;
+
+                let heightLeft = imgHeight;
+                let position = 0;
+
+                pdf.addImage(imgData, 'JPEG', 0, position, pageWidth, imgHeight);
+                heightLeft -= pageHeight;
+
+                while (heightLeft > 0) {
+                    position = heightLeft - imgHeight;
+                    pdf.addPage();
+                    pdf.addImage(imgData, 'JPEG', 0, position, pageWidth, imgHeight);
+                    heightLeft -= pageHeight;
+                }
+
+                const fileName = `dongyab-${trip.name.replace(/\s+/g, '-')}-${Date.now()}.pdf`;
+
+                // اگر داخل اپلیکیشن اندروید (Capacitor) هستیم
+                if (window.Capacitor && window.Capacitor.isNativePlatform()) {
+                    const base64Data = pdf.output('datauristring').split(',')[1];
+                    const Filesystem = window.Capacitor.Plugins.Filesystem;
+                    const Share = window.Capacitor.Plugins.Share;
+
+                    if (Filesystem) {
+                        const result = await Filesystem.writeFile({
+                            path: fileName,
+                            data: base64Data,
+                            directory: 'CACHE'
+                        });
+                        showToast('فایل PDF ساخته شد', 'success');
+
+                        if (Share) {
+                            await Share.share({
+                                title: `گزارش سفر ${trip.name}`,
+                                text: `فایل PDF گزارش مالی سفر ${trip.name}`,
+                                url: result.uri,
+                                dialogTitle: 'ذخیره یا اشتراک‌گذاری PDF'
+                            });
+                        }
+                    } else {
+                        pdf.save(fileName);
+                    }
+                } else {
+                    // در مرورگر عادی
+                    pdf.save(fileName);
+                    showToast('فایل PDF با موفقیت دانلود شد', 'success');
+                }
+            } catch (err) {
+                showToast('خطا در ساخت PDF: ' + (err.message || err), 'error');
+            } finally {
+                btn.disabled = false;
+                btn.textContent = 'ذخیره و اشتراک‌گذاری PDF';
             }
         }
 
