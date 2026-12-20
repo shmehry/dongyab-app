@@ -38,6 +38,14 @@ jobs:
           fi
           npx cap sync android
 
+      - name: Set Persian App Name in strings.xml
+        run: |
+          STRINGS_FILE="android/app/src/main/res/values/strings.xml"
+          if [ -f "$STRINGS_FILE" ]; then
+            sed -i 's/<string name="app_name">.*<\/string>/<string name="app_name">دنگ‌یاب سفر<\/string>/g' "$STRINGS_FILE"
+            sed -i 's/<string name="title_activity_main">.*<\/string>/<string name="title_activity_main">دنگ‌یاب سفر<\/string>/g' "$STRINGS_FILE"
+          fi
+
       - name: Restore fixed debug keystore (prevents data loss on update)
         if: env.KEYSTORE_BASE64 != ''
         env:
