@@ -22,13 +22,32 @@ jobs:
 
       - run: npm install
 
+      - name: Install PDF & Share Capacitor plugins
+        run: npm install @capacitor/filesystem @capacitor/share
+
+      - name: Bundle offline PDF libraries into app
+        run: |
+          mkdir -p www
+          curl -sSL https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js -o html2canvas.min.js
+          curl -sSL https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js -o jspdf.umd.min.js
+          cp html2canvas.min.js jspdf.umd.min.js www/ 2>/dev/null || true
+
       - run: |
           if [ ! -d "android" ]; then
             npx cap add android
           fi
           npx cap sync android
 
-      - run: |
+      - name: Restore fixed debug keystore (prevents data loss on update)
+        if: env.KEYSTORE_BASE64 != ''
+        env:
+          KEYSTORE_BASE64: ${{ secrets.ANDROID_DEBUG_KEYSTORE_BASE64 }}
+        run: |
+          mkdir -p ~/.android
+          echo "$KEYSTORE_BASE64" | base64 --decode > ~/.android/debug.keystore
+
+      - name: Apply App Icon if exists
+        run: |
           if [ -f "dongyab.png" ]; then
             sudo apt-get update -y && sudo apt-get install -y imagemagick
             for dir_size in "mdpi:48" "hdpi:72" "xhdpi:96" "xxhdpi:144" "xxxhdpi:192"; do
