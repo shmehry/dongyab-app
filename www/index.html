@@ -4,8 +4,8 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
     <title>دنگ‌یاب سفر (آفلاین)</title>
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+    <script src="./html2canvas.min.js"></script>
+    <script src="./jspdf.umd.min.js"></script>
     <style>
         :root {
             --primary: #4f46e5;
@@ -772,7 +772,7 @@
             backdrop-filter: blur(8px);
             border-top: 1px solid var(--border-color);
             display: grid;
-            grid-template-columns: repeat(4, 1fr);
+            grid-template-columns: repeat(5, 1fr);
             padding: 6px 4px 8px;
             z-index: 30;
         }
@@ -1159,6 +1159,10 @@
                 <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg>
                 <span>تسویه‌حساب</span>
             </button>
+            <button id="nav-exit" class="nav-btn" style="color: var(--danger);" onclick="openExitModal()">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>
+                <span>خروج</span>
+            </button>
         </nav>
 
         <!-- مودال ۱: ساخت سفر جدید -->
@@ -1309,6 +1313,21 @@
                 </div>
             </div>
         </div>
+
+        <!-- مودال ۱۰: تایید خروج از برنامه -->
+        <div id="exit-modal" class="modal-backdrop">
+            <div class="modal-box" style="text-align:center;">
+                <div class="modal-title" style="margin-bottom:8px; color:var(--danger);">خروج از برنامه</div>
+                <p style="font-size:13px; color:var(--text-main); margin-bottom:14px; line-height:1.7;">
+                    آیا مطمئن هستید که می‌خواهید از برنامه خارج شوید؟<br>
+                    <span style="font-size:11.5px; color:var(--text-muted);">تمامی اطلاعات شما به‌صورت خودکار ذخیره شده‌اند.</span>
+                </p>
+                <div class="modal-actions">
+                    <button class="btn btn-secondary" onclick="closeModal('exit-modal')">انصراف</button>
+                    <button class="btn btn-danger" onclick="confirmExitApp()">بله، خروج</button>
+                </div>
+            </div>
+        </div>
     </div>
 
     <script>
@@ -1403,137 +1422,18 @@
             document.getElementById(id).classList.remove('open');
         }
 
-        function openNewTripModal() {
-            document.getElementById('new-trip-name-input').value = '';
-            document.getElementById('new-trip-modal').classList.add('open');
-            setTimeout(() => document.getElementById('new-trip-name-input').focus(), 100);
+        function openExitModal() {
+            document.getElementById('exit-modal').classList.add('open');
         }
 
-        function createNewTrip() {
-            const name = document.getElementById('new-trip-name-input').value.trim();
-            if (!name) {
-                showToast('لطفاً نام سفر جدید را وارد کنید', 'error');
-                return;
-            }
-            const newTrip = {
-                id: 'trip_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6),
-                name,
-                createdAt: new Date().toLocaleDateString('fa-IR'),
-                members: [],
-                expenses: [],
-                payments: []
-            };
-            store.trips.unshift(newTrip);
-            store.activeTripId = newTrip.id;
-            cancelEditExpense();
-            saveStore();
-            closeModal('new-trip-modal');
-            renderAll();
-            switchTab('members');
-            showToast(`سفر «${name}» ساخته و فعال شد`, 'success');
-        }
-
-        function openTripsModal() {
-            renderTripsList();
-            document.getElementById('trips-modal').classList.add('open');
-        }
-
-        function renderTripsList() {
-            const container = document.getElementById('trips-list-container');
-            if (store.trips.length === 0) {
-                container.innerHTML = `<div class="empty-state">هیچ سفری ثبت نشده است. با دکمه زیر یک سفر جدید بسازید.</div>`;
-                return;
-            }
-            container.innerHTML = store.trips.map(t => {
-                const isActive = t.id === store.activeTripId;
-                const total = t.expenses.reduce((s, e) => s + e.amount, 0);
-                return `
-                    <div class="trip-item ${isActive ? 'active' : ''}">
-                        <div class="trip-item-main" onclick="switchTrip('${t.id}')">
-                            <div class="trip-item-name">
-                                <span>${t.name}</span>
-                                ${isActive ? '<span class="badge badge-creditor" style="font-size:9.5px; padding:1px 6px;">فعال</span>' : ''}
-                            </div>
-                            <div class="trip-item-meta">
-                                ${formatFa(t.members.length)} هم‌سفر • ${formatFa(t.expenses.length)} هزینه • ${formatFa(total)} تومان
-                            </div>
-                        </div>
-                        <div class="item-actions">
-                            <button class="icon-btn" onclick="openRenameTripModal('${t.id}')" title="تغییر نام">
-                                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/></svg>
-                            </button>
-                            <button class="icon-btn danger" onclick="openDeleteTripModal('${t.id}')" title="حذف سفر">
-                                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/></svg>
-                            </button>
-                        </div>
-                    </div>
-                `;
-            }).join('');
-        }
-
-        function switchTrip(tripId) {
-            store.activeTripId = tripId;
-            cancelEditExpense();
-            saveStore();
-            closeModal('trips-modal');
-            renderAll();
-            const trip = getActiveTrip();
-            showToast(`سفر «${trip.name}» فعال شد`);
-        }
-
-        function openRenameTripModal(tripId) {
-            const trip = store.trips.find(t => t.id === tripId);
-            if (!trip) return;
-            tripIdToRename = tripId;
-            document.getElementById('rename-trip-input').value = trip.name;
-            document.getElementById('rename-trip-modal').classList.add('open');
-        }
-
-        function confirmRenameTrip() {
-            const newName = document.getElementById('rename-trip-input').value.trim();
-            if (!newName) {
-                showToast('نام سفر نمی‌تواند خالی باشد', 'error');
-                return;
-            }
-            const trip = store.trips.find(t => t.id === tripIdToRename);
-            if (trip) {
-                trip.name = newName;
-                saveStore();
-                renderTripsList();
-                renderAll();
-                showToast('نام سفر تغییر کرد', 'success');
-            }
-            closeModal('rename-trip-modal');
-        }
-
-        function openDeleteTripModal(tripId) {
-            const trip = store.trips.find(t => t.id === tripId);
-            if (!trip) return;
-            tripIdToDelete = tripId;
-            document.getElementById('delete-trip-text').textContent = `آیا از حذف کامل سفر «${trip.name}» و همه هزینه‌های آن مطمئن هستید؟`;
-            document.getElementById('delete-trip-modal').classList.add('open');
-        }
-
-        function confirmDeleteTrip() {
-            store.trips = store.trips.filter(t => t.id !== tripIdToDelete);
-            if (store.activeTripId === tripIdToDelete) {
-                store.activeTripId = store.trips.length > 0 ? store.trips[0].id : null;
-            }
-            cancelEditExpense();
-            saveStore();
-            closeModal('delete-trip-modal');
-            renderTripsList();
-            renderAll();
-            showToast('سفر با موفقیت حذف شد');
-        }
-
-        function switchTab(tabName) {
-            ['dashboard', 'members', 'expenses', 'settlement'].forEach(t => {
-                document.getElementById('tab-' + t).classList.toggle('active', t === tabName);
-                document.getElementById('nav-' + t).classList.toggle('active', t === tabName);
-            });
-            if (tabName === 'dashboard' || tabName === 'settlement') {
-                renderCalculations();
+        function confirmExitApp() {
+            closeModal('exit-modal');
+            if (window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.App) {
+                window.Capacitor.Plugins.App.exitApp();
+            } else if (navigator.app && typeof navigator.app.exitApp === 'function') {
+                navigator.app.exitApp();
+            } else {
+                showToast('در نسخه موبایل (APK) برنامه بسته می‌شود', 'default');
             }
         }
 
@@ -2715,7 +2615,7 @@
             if (!trip || !captureEl) return;
 
             if (typeof html2canvas === 'undefined' || typeof window.jspdf === 'undefined') {
-                showToast('برای ساخت PDF برای اولین بار به اینترنت نیاز است', 'error');
+                showToast('فایل‌های PDF داخل برنامه بارگذاری نشده‌اند. یک‌بار APK را با workflow جدید بیلد کنید.', 'error');
                 return;
             }
 
